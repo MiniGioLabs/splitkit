@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="en" class="bg-slate-950">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>splitkit · group expense splitter</title>
+    <script src="https://unpkg.com/htmx.org@1.9.12"></script>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        brand: '#6366f1',
+                        'brand-dark': '#4f46e5',
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        input, select, textarea { font-size: 16px !important; }
+        .no-scrollbar::-webkit-scrollbar { display: none; }
+        .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+    </style>
+</head>
+<body class="bg-slate-950 text-slate-200 min-h-screen antialiased">
+
+{% if not split %}
+<!-- ===== LANDING PAGE ===== -->
+<div class="max-w-lg mx-auto px-5 pt-20 pb-10">
+    <div class="text-center mb-10">
+        <div class="text-4xl mb-3">💸</div>
+        <h1 class="text-3xl font-bold text-white mb-2">splitkit</h1>
+        <p class="text-slate-400">Split group expenses in seconds.<br>No accounts, no apps — just a link.</p>
+    </div>
+
+    <form action="/create" method="post" class="space-y-4">
+        <div>
+            <label class="block text-sm text-slate-400 mb-1.5">What are you splitting?</label>
+            <input type="text" name="name" required autofocus
+                   placeholder="Road trip, dinner, rent..."
+                   class="w-full bg-slate-900 border border-slate-700 rounded-xl px-4 py-3 text-slate-200 placeholder-slate-600 focus:outline-none focus:border-brand focus:ring-1 focus:ring-brand transition-colors">
+        </div>
+        <button type="submit"
+                class="w-full bg-brand hover:bg-brand-dark text-white font-semibold py-3.5 rounded-xl transition-colors active:scale-[0.98] transform">
+            Create Split
+        </button>
+    {% if error %}
+    <div class="bg-red-500/10 border border-red-500/30 text-red-400 text-sm px-4 py-3 rounded-xl text-center">{{ error }}</div>
+    {% endif %}
+    </form>
+
+    <div class="mt-10 text-center text-slate-600 text-xs">
+        Built by <a href="https://github.com/MiniGioLabs" class="hover:text-brand transition-colors">MiniGioLabs</a>
+    </div>
+</div>
+
+{% else %}
+<!-- ===== SPLIT VIEW ===== -->
+<div class="max-w-lg mx-auto px-4 py-6">
+
+    <!-- Header -->
+    <div class="flex items-center justify-between mb-6">
+        <div class="min-w-0 flex-1">
+            <h1 class="text-xl font-bold text-white truncate">{{ split['name'] }}</h1>
+            <p class="text-slate-500 text-xs mt-0.5">split · {{ members|length }} people</p>
+        </div>
+        <button onclick="navigator.clipboard.writeText(window.location.href); this.textContent='Copied!'; setTimeout(()=>this.textContent='Copy link',2000)"
+                class="shrink-0 text-sm text-slate-400 hover:text-white bg-slate-800 hover:bg-slate-700 px-3 py-2 rounded-lg transition-colors ml-3">
+            Copy link ↧
+        </button>
+    </div>
+
+    <!-- ===== MEMBERS ===== -->
+    <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 mb-4">
+        <h2 class="text-sm font-semibold text-slate-400 uppercase tracking-wide mb-3">People</h2>
+
+        <div id="member-chips" class="flex flex-wrap gap-2 mb-3">
+            {% if members %}
+            {% for m in members %}
+            <span class="inline-flex items-center gap-1 bg-slate-800 text-slate-200 px-3 py-1.5 rounded-full text-sm">
+                {{ m }}
+                <button hx-delete="/{{ split['id'] }}/members/{{ m }}"
+                        hx-target="#members-expenses" hx-swap="outerHTML"
+                        class="text-slate-500 hover:text-red-400 ml-1">&times;</button>
+            </span>
+            {% endfor %}
+            {% else %}
+            <span class="text-slate-500 text-sm">No members yet. Add people to split with.</span>
+            {% endif %}
+        </div>
+
+        <form hx-post="/{{ split['id'] }}/members"
+              hx-target="#member-chips" hx-swap="outerHTML"
+              hx-on::after-request="this.reset()"
+              class="flex gap-2">
+            <input type="text" name="name" required
+                   placeholder="Add name..."
+                   class="flex-1 min-w-0 bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 text-slate-200 text-sm placeholder-slate-600 focus:outline-none focus:border-brand transition-colors">
+            <button type="submit"
+                    class="shrink-0 bg-brand hover:bg-brand-dark text-white text-sm px-4 py-2 rounded-lg transition-colors active:scale-95">
+                Add
+            </button>
+        </form>
+    </div>
+
+    <!-- ===== EXPENSES + BALANCES (htmx target) ===== -->
+    <div id="members-expenses">
+
+        <!-- Expenses -->
+        <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 mb-4">
+            <h2 class="text-sm font-semibold text-slate-400 uppercase tracking-wide mb-3">Expenses</h2>
+
+            {% if members %}
+            <form hx-post="/{{ split['id'] }}/expenses"
+                  hx-target="#members-expenses" hx-swap="outerHTML"
+                  hx-on::after-request="this.reset()"
+                  class="space-y-3 mb-4">
+                <input type="text" name="description" required
+                       placeholder="What was it?"
+                       class="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 text-slate-200 text-sm placeholder-slate-600 focus:outline-none focus:border-brand transition-colors">
+                <div class="flex gap-2">
+                    <div class="flex-1 min-w-0 relative">
+                        <span class="absolute left-3 top-2 text-slate-500">$</span>
+                        <input type="number" name="amount" required step="0.01" min="0.01"
+                               placeholder="0.00"
+                               class="w-full bg-slate-800 border border-slate-700 rounded-lg pl-7 pr-3 py-2 text-slate-200 text-sm placeholder-slate-600 focus:outline-none focus:border-brand transition-colors">
+                    </div>
+                    <select name="paid_by" required
+                            class="flex-1 min-w-0 bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 text-slate-200 text-sm focus:outline-none focus:border-brand transition-colors">
+                        <option value="" disabled selected class="text-slate-600">Paid by</option>
+                        {% for m in members %}
+                        <option value="{{ m }}">{{ m }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <button type="submit"
+                        class="w-full bg-slate-800 hover:bg-slate-700 text-slate-300 text-sm py-2.5 rounded-lg transition-colors border border-slate-700 active:scale-[0.98]">
+                    + Add expense
+                </button>
+            </form>
+            {% else %}
+            <p class="text-slate-500 text-sm py-2">Add people first to start splitting expenses.</p>
+            {% endif %}
+
+            <div id="expense-list" class="divide-y divide-slate-800">
+                {% if expenses %}
+                {% for exp in expenses %}
+                <div class="flex items-center justify-between py-2.5 first:pt-0 last:pb-0 group">
+                    <div class="min-w-0 flex-1">
+                        <div class="text-slate-200 text-sm truncate">{{ exp['description'] }}</div>
+                        <div class="text-slate-500 text-xs">paid by {{ exp['paid_by'] }}</div>
+                    </div>
+                    <div class="flex items-center gap-3 shrink-0">
+                        <span class="text-slate-200 font-mono text-sm">${{ "%.2f"|format(exp['amount']) }}</span>
+                        <button hx-delete="/{{ split['id'] }}/expenses/{{ exp['id'] }}"
+                                hx-target="#members-expenses" hx-swap="outerHTML"
+                                class="text-slate-600 hover:text-red-400 opacity-0 group-hover:opacity-100 transition-opacity text-lg leading-none">&times;</button>
+                    </div>
+                </div>
+                {% endfor %}
+                {% else %}
+                <div class="text-slate-500 text-sm text-center py-6">No expenses yet.</div>
+                {% endif %}
+            </div>
+        </div>
+
+        <!-- Balances -->
+        {% if members %}
+        <div id="balances-card" class="bg-slate-900 border border-slate-800 rounded-2xl p-4">
+            <h3 class="text-sm font-semibold text-slate-400 uppercase tracking-wide mb-3">Settlement</h3>
+            {% if simplified %}
+            <div class="space-y-1">
+                {% for debtor, creditor, amount in simplified %}
+                <div class="flex items-center gap-2 text-sm py-1.5">
+                    <span class="text-slate-200 font-medium">{{ debtor }}</span>
+                    <svg class="w-4 h-4 text-slate-600 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14 5l7 7m0 0l-7 7m7-7H3"/></svg>
+                    <span class="text-slate-200 font-medium">{{ creditor }}</span>
+                    <span class="text-emerald-400 font-mono ml-auto">${{ "%.2f"|format(amount) }}</span>
+                </div>
+                {% endfor %}
+            </div>
+            {% elif expenses %}
+            <div class="text-emerald-400 text-sm font-medium">🎉 All settled up!</div>
+            {% else %}
+            <div class="text-slate-500 text-sm">Add expenses to see who owes what.</div>
+            {% endif %}
+        </div>
+        {% endif %}
+
+    </div><!-- /#members-expenses -->
+
+    <!-- Footer -->
+    <div class="mt-8 text-center text-slate-600 text-xs">
+        <a href="/" class="hover:text-brand transition-colors">splitkit</a> · share the link, split the bill
+    </div>
+</div>
+{% endif %}
+
+</body>
+</html>
